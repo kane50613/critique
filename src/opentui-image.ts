@@ -4,6 +4,7 @@
 import { tmpdir } from "os"
 import { join } from "path"
 import fs from "fs"
+import { readFile } from "node:fs/promises"
 import { TextAttributes, rgbToHex, type RGBA } from "@opentui/core"
 import type { CapturedFrame, CapturedLine, CapturedSpan } from "@opentui/core"
 
@@ -81,31 +82,18 @@ export interface FrameLayout {
 // Cached Renderer Singleton
 // ─────────────────────────────────────────────────────────────
 
-let cachedRenderer: import("@takumi-rs/core").Renderer | null = null
-let rendererInitPromise: Promise<import("@takumi-rs/core").Renderer> | null = null
+const renderFont = "JetBrains Mono Nerd"
+let rendererInitPromise: Promise<import("@takumi-rs/core").Renderer> | undefined
 
-/**
- * Get cached takumi Renderer with fonts preloaded.
- * Creates on first call, reuses thereafter.
- * Handles race conditions during initialization.
- */
-export async function getRenderer(): Promise<import("@takumi-rs/core").Renderer> {
-  if (cachedRenderer) {
-    return cachedRenderer
-  }
-
-  if (rendererInitPromise) {
-    return rendererInitPromise
-  }
-
-  rendererInitPromise = (async () => {
-    const { Renderer } = await import("@takumi-rs/core")
+export function getRenderer(): Promise<import("@takumi-rs/core").Renderer> {
+  rendererInitPromise ??= import("@takumi-rs/core").then(async ({ Renderer }) => {
     const renderer = new Renderer()
-    await renderer.loadFontsAsync([])
-    cachedRenderer = renderer
+    await renderer.registerFont({
+      name: renderFont,
+      data: await readFile(new URL("../public/jetbrains-mono-nerd.woff2", import.meta.url)),
+    })
     return renderer
-  })()
-
+  })
   return rendererInitPromise
 }
 
@@ -325,7 +313,7 @@ export function frameToRootNode(
       height: imageHeight,
       backgroundColor: theme.background,
       color: theme.text,
-      fontFamily: "monospace",
+      fontFamily: renderFont,
       fontSize,
       whiteSpace: "pre",
       overflow: "hidden",  // Clip any content that exceeds bounds
